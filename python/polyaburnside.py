@@ -214,7 +214,7 @@ class Multinomial(object):
         
         :arg seq: a list of exponents in an *expanded* term.
         """
-        return [int(ai/self.power) for ai in seq]
+        return [ai//self.power for ai in seq]
 
     def nchoosekm(self, sequence):
         """Returns the number of different ways to partition an n-element
@@ -255,10 +255,10 @@ class Multinomial(object):
         t = 1
         if k < n-k:
             for i in range(n, n-k, -1):
-                t = t*i/(n-i+1)
+                t = t*i//(n-i+1)
         else:
             for i in range(n, k, -1):
-                t = t*i/(n-i+1)
+                t = t*i//(n-i+1)
 
         return t
 
@@ -429,7 +429,13 @@ def polya(concentrations, group, arrowings=None, debug=False):
         pp += p.coeff()
         
     rad = sum([p.coeff() for p in list(polyndict.values())])
-    return int(rad/float(len(group)))             
+    #Burnside's lemma: the sum over a group is an exact multiple of the group order.
+    #A nonzero remainder means the operations passed in are not a group.
+    count, remainder = divmod(rad, len(group))
+    if remainder != 0:
+        raise ValueError("The sum over the group operations ({}) is not divisible by the number of "
+                         "operations ({}); the operations do not form a group.".format(rad, len(group)))
+    return count
 
 def _examples():
     """Print some examples on how to use this python version of the code."""
@@ -483,7 +489,7 @@ def _parser_options():
                         help="Print verbose polya polynomial information for debugging.")
     parser.add_argument("-examples", action="store_true",
                         help="Print some examples for how to use the Polya solver.")
-    parser.add_argument("-arrows", type=int, default=None
+    parser.add_argument("-arrows", type=int, default=None,
                         help="The numer of elements with 'arrows' on them in the system.")
 
     vardict = vars(parser.parse_args())
@@ -519,7 +525,7 @@ def script_polya(args):
         grpops = _read_file(args, args["group"])
 
     if args["arrows"]:
-        coeff = polya(args["concentrations"], grpops, arrowings=args["arrows"], args["debug"])
+        coeff = polya(args["concentrations"], grpops, arrowings=args["arrows"], debug=args["debug"])
     else:
         coeff = polya(args["concentrations"], grpops, args["debug"])
     

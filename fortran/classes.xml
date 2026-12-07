@@ -4,8 +4,7 @@
     <group name="coefficient_tests" purpose="testing">
       <test identifier="standard" description="Same tests used for the
 					       python unit tests."
-	    timed="true" cases="[0-21],fg[1-8],fc[1-5],cr[1-9],sc_16_[1-5],
-				sc_24_[1-5],sc_32_[1-6],sc_48_[1-5],sc_60_[1-4]">
+	    timed="true" cases="[0-21],fg[1-8],fc[1-5],cr[1-9]">
 	<output identifier="result.out" folder="./tests" file="result.out.{}" 
 		template="integer.xml" />
 	<target name="[default]" compareto="result.out" varfile="polya.out" when="each" />

@@ -18,7 +18,6 @@ ANSWER: 162 from Mathematica
 >> print(p.coeff())
 162
 """
-from numpy import array, sum as nsum
 
 class Sequence(object):
     """Represents an exponent-limited sequence with a single root. Here, sequence represents a
@@ -186,7 +185,7 @@ class Multinomial(object):
         
         :arg seq: a list of exponents in an *expanded* term.
         """
-        return [int(ai/bi) for ai, bi in zip(seq, self.powers)]
+        return [ai//bi for ai, bi in zip(seq, self.powers)]
 
     def nchoosekm(self, sequence):
         """Returns the number of different ways to partition an n-element
@@ -219,10 +218,10 @@ class Multinomial(object):
         t = 1
         if k < n-k:
             for i in range(n, n-k, -1):
-                t = t*i/(n-i+1)
+                t = t*i//(n-i+1)
         else:
             for i in range(n, k, -1):
-                t = t*i/(n-i+1)
+                t = t*i//(n-i+1)
 
         return t
 
@@ -327,7 +326,13 @@ def polya(concentrations, group, debug=False):
             print(str(polyndict[key]), " => ", polyndict[key].coeff())
 
     rad = sum([p.coeff() for p in polyndict.values()])
-    return int(rad/float(len(group)))             
+    #Burnside's lemma: the sum over a group is an exact multiple of the group order.
+    #A nonzero remainder means the operations passed in are not a group.
+    count, remainder = divmod(rad, len(group))
+    if remainder != 0:
+        raise ValueError("The sum over the group operations ({}) is not divisible by the number of "
+                         "operations ({}); the operations do not form a group.".format(rad, len(group)))
+    return count
 
 def _parser_options():
     """Parses the options and arguments from the command line."""
