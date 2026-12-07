@@ -9,8 +9,12 @@ use itertools
 IMPLICIT NONE
 public polya, lint
 
-  !!<summary>Big integer -10^18..10^18 range</summary>
-  integer, parameter:: lint=selected_int_kind(18)
+  !!<summary>Big integer for the counts: 128-bit (-10^38..10^38) where
+  !!the compiler supports it, otherwise 64-bit (-10^18..10^18). Every
+  !!multiplication and addition in the count is checked against
+  !!huge(), so a count too large for this kind stops with an error
+  !!instead of returning a wrong number.</summary>
+  integer, parameter:: lint=merge(selected_int_kind(38), selected_int_kind(18), selected_int_kind(38) > 0)
   !!<summary>Represents an exponent-limited sequence with a single
   !!root. Here, sequence represents a sequence of integer values k_1,
   !!k_2...k_j that are the exponents of a single term in a
@@ -88,6 +92,46 @@ public polya, lint
   end type Product
 
 contains
+  !!<summary>Returns a*b, or stops with an error if the product does
+  !!not fit in integer(lint).</summary>
+  function checked_mul(a, b)
+    integer(lint) :: checked_mul
+    integer(lint), intent(in) :: a, b
+
+    if (a /= 0 .and. b /= 0) then
+       if (abs(a) > huge(a)/abs(b)) then
+          error stop "Error, integer overflow in polya: the count is too large for integer(lint)."
+       end if
+    end if
+    checked_mul = a*b
+  end function checked_mul
+
+  !!<summary>Returns a+b, or stops with an error if the sum does not
+  !!fit in integer(lint).</summary>
+  function checked_add(a, b)
+    integer(lint) :: checked_add
+    integer(lint), intent(in) :: a, b
+
+    if ((b > 0 .and. a > huge(a)-b) .or. (b < 0 .and. a < -huge(a)-b)) then
+       error stop "Error, integer overflow in polya: the count is too large for integer(lint)."
+    end if
+    checked_add = a + b
+  end function checked_add
+
+  !!<summary>Returns a**k for k >= 0, or stops with an error if the
+  !!power does not fit in integer(lint).</summary>
+  function checked_pow(a, k)
+    integer(lint) :: checked_pow
+    integer(lint), intent(in) :: a
+    integer, intent(in) :: k
+    integer :: i
+
+    checked_pow = 1
+    do i = 1, k
+       checked_pow = checked_mul(checked_pow, a)
+    end do
+  end function checked_pow
+
   !!<summary>Initializes a sequence collector for a variable. 'Term'
   !!refers to a product of variables like x^i.y^j.z^k, then x has
   !!index 0, y has 1, etc.</summary>
@@ -343,7 +387,7 @@ contains
           ! If there are no arrows in the system then we don't need to
           ! change the calculation
           if (all(this%arrowings .eqv. .False.)) then
-             coeff = this%multinoms(1)%nchoosekm(this%targets)*this%coefficient
+             coeff = checked_mul(this%multinoms(1)%nchoosekm(this%targets), int(this%coefficient, lint))
           else
           ! If there are arrows then we need to multiply the coeff by
           ! a factor related to the concentration of the arrows.
@@ -354,9 +398,9 @@ contains
                 arrow_conc(j) = this%targets(i)
                 j = j +1
              end do
-             coeff = this%multinoms(1)%nchoosekm(this%targets)*this%coefficient
+             coeff = checked_mul(this%multinoms(1)%nchoosekm(this%targets), int(this%coefficient, lint))
              do i = 1, size(arrow_conc)
-                coeff = coeff * this%multinoms(1)%coeff**arrow_conc(i)
+                coeff = checked_mul(coeff, checked_pow(int(this%multinoms(1)%coeff, lint), arrow_conc(i)))
              end do
           end if
        end if           
@@ -391,12 +435,12 @@ contains
           deallocate(expandedseq)
        end do
 
-       coeff = coeff + this%sum_sequence(mnseq)
+       coeff = checked_add(coeff, this%sum_sequence(mnseq))
        do j = 1, size(seq,1)    
           call mnseq(j)%finalize()
        end do
     end do
-    coeff = coeff*this%coefficient
+    coeff = checked_mul(coeff, int(this%coefficient, lint))
   end function coeff
 
   !!<summary>Sums all the possible combinations of relevant sequences
@@ -459,9 +503,9 @@ contains
        if (all(expsum .eq. this%targets)) then
           seqprod = 1
           do z = 1, size(seqlj, 1)
-             seqprod = seqprod*this%multinoms(z)%nchoosekm(seqlj(z,:))
+             seqprod = checked_mul(seqprod, this%multinoms(z)%nchoosekm(seqlj(z,:)))
           end do
-          sum_sequence = sum_sequence + seqprod
+          sum_sequence = checked_add(sum_sequence, seqprod)
        end if
     end do
   end function sum_sequence
@@ -502,7 +546,7 @@ contains
     integer :: j, i
     integer :: nsum
     integer :: normseq(size(sequencei,1))
-    integer :: pcoeff
+    integer(lint) :: pcoeff
 
     if (.not. all(mod(sequencei, this%power) == 0)) then
        nchoosekm = 0
@@ -512,19 +556,19 @@ contains
        nchoosekm = 1
        do j = 1, size(sequencei,1)
           nsum = sum(normseq(1:j))
-          nchoosekm = nchoosekm*nchoosek(nsum, normseq(j))
+          nchoosekm = checked_mul(nchoosekm, nchoosek(nsum, normseq(j)))
           !!<comments>Now add the the effects of the contribution from
           !!the coefficients of the variable "inside" the
           !!multinomial.</comments>
           pcoeff = 1
           do i = 1, size(this%arrowings)
              if (this%arrowings(i)) then
-                pcoeff = pcoeff * this%coeff**normseq(i)
+                pcoeff = checked_mul(pcoeff, checked_pow(int(this%coeff, lint), normseq(i)))
              end if
           end do
        end do
     end if
-    nchoosekm = nchoosekm * pcoeff
+    nchoosekm = checked_mul(nchoosekm, pcoeff)
   end function nchoosekm
 
   !!<summary>This implementation was taken from "Binomial Coefﬁcient
@@ -552,11 +596,11 @@ contains
     t = 1
     if (k<n-k) then
        do i = n, n-k+1, -1
-          t = t*i/(n-i+1)
+          t = checked_mul(t, int(i, lint))/(n-i+1)
        end do
     else
        do i = n, k+1, -1
-          t = t*i/(n-i+1)
+          t = checked_mul(t, int(i, lint))/(n-i+1)
        end do
     end if
     nchoosek = t
@@ -632,6 +676,9 @@ contains
     integer :: i, j, m, mindex, dupindex, pused = 0, k
     logical :: ldecomp, arrowings(size(concentrations,1))
     integer :: cyc_len
+    !!<local name="total">The sum over the group operations of the
+    !!number of fixed colorings (Burnside's lemma).</local>
+    integer(lint) :: total
     pused = 0
 
     ! This checks that the specified concentration matches the number
@@ -754,11 +801,16 @@ contains
        end if
     end do
 
-    polya = 0
+    total = 0
     do i = 1, pused
-       polya = polyndict(i)%coeff() + polya
+       total = checked_add(polyndict(i)%coeff(), total)
     end do
-    polya = polya/size(group,1)
+    !The sum over a group is an exact multiple of the group order. A
+    !nonzero remainder means the operations passed in are not a group.
+    if (mod(total, int(size(group,1), lint)) /= 0) then
+       error stop "Error, the sum over the group operations is not divisible by their number; the operations do not form a group."
+    end if
+    polya = total/size(group,1)
 
     if (present(arrows)) then
        deallocate(visitedc,arrow_cycle_len,arrow_operation)

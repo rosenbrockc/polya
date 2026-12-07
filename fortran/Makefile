@@ -59,6 +59,9 @@ libpolya.a: itertools.o classes.o
 	ar ru $@ $?
 	ranlib  $@
 
+test_large_counts.x: itertools.o classes.o test_large_counts.o
+	${F90} ${FFLAGS} -o $@ itertools.o classes.o test_large_counts.o
+
 libpolya.so:  itertools.o classes.o
 		ifort -dynamiclib -fpic -o libpolya.so itertools.f90 classes.f90
 #	ar ru $@ $?
@@ -70,7 +73,7 @@ libpolya.so:  itertools.o classes.o
 .f90.o : 
 	${F90} ${FFLAGS} -c $<
 
-CLEAN  = *.o *.mod *.a
+CLEAN  = *.o *.mod *.a *.x
 clean : 
 	rm -f ${CLEAN}
 
